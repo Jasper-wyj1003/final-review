@@ -530,7 +530,7 @@
       '<li><strong>练习</strong>：提交后立刻显示答案与解析；不会的题可以点「不会，看答案」，会记为错题。</li>' +
       '<li><strong>错题本</strong>：错题自动收集并累计错误次数，可按错误次数排序重练。</li>' +
       '<li><strong>模拟考试</strong>：可选计时，作答时不显示答案，交卷后统一判分与回顾。</li>' +
-      '<li><strong>期末模拟</strong>：按各科期末题型与分值抽一套完整模拟卷；马原已可开考，只自动判单选、多选、判断，简答与材料分析对照参考答案复习，会计学结构已预留。</li>' +
+      '<li><strong>期末模拟</strong>：按各科期末题型与题量抽一套完整模拟卷。马原按题型分值自动判客观题并展示主观题参考答案；人工智能不设分值，自动判单选、多选、判断、填空的对错，大题只展示参考答案；会计学结构已预留，题库导入后可开考。</li>' +
       '<li><strong>分享</strong>：把整个文件夹部署到 GitHub Pages 后把链接发给同学；各自进度互不影响。</li>' +
       '</ol>' +
       '</section>' +
@@ -700,10 +700,11 @@
   /* ============ 期末模拟 ============ */
 
   function mockBlueprintRows(bp) {
+    const scored = bp.scored !== false;
     return bp.sections.map(sec => '<div class="mock-row">' +
       '<span class="mock-row-name">' + esc(sec.label) + '</span>' +
-      '<span class="mock-row-formula">' + esc(sec.per != null ? sec.count + ' 题 × ' + sec.per + ' 分' : sec.count + ' 题') + '</span>' +
-      '<span class="mock-row-score">' + esc(sec.score + ' 分') + '</span></div>').join('');
+      '<span class="mock-row-formula">' + esc(scored ? (sec.per != null ? sec.count + ' 题 × ' + sec.per + ' 分' : sec.count + ' 题') : sec.count + ' 题') + '</span>' +
+      '<span class="mock-row-score' + (scored ? '' : ' unscored') + '">' + esc(scored ? sec.score + ' 分' : '不计分') + '</span></div>').join('');
   }
 
   Views.mock = function () {
@@ -718,7 +719,7 @@
       return '<article class="mock-card' + (ready ? '' : ' pending') + '" style="--sc:' + esc(color) + '">' +
         '<div class="mock-card-head"><span class="mock-ic">' + icon('award') + '</span>' +
         '<div class="mock-card-title"><h2>' + esc(bp.shortName) + ' · 期末模拟</h2>' +
-        '<p>' + esc(bp.name) + ' · 满分 ' + bp.totalScore + ' 分 · 共 ' + Mock.countOf(bp) + ' 题</p></div>' +
+        '<p>' + esc(bp.name) + ' · ' + (bp.scored !== false ? '满分 ' + bp.totalScore + ' 分' : '不设分值') + ' · 共 ' + Mock.countOf(bp) + ' 题</p></div>' +
         '<span class="mock-pill' + (ready ? ' ok' : '') + '">' + esc(bp.tag || (ready ? '可开考' : '题库待补充')) + '</span></div>' +
         '<div class="mock-blueprint">' + mockBlueprintRows(bp) + '</div>' +
         '<ul class="mock-notes">' + notes + '</ul>' +
@@ -727,9 +728,9 @@
         '</article>';
     }).join('');
     return '<div class="page mock-home">' +
-      pageHead('期末模拟', '按期末题型，完整模考一次', '按各科期末考试的题型、题量和分值组一套模拟卷；交卷后只自动判客观题，主观题对照参考答案复习。') +
+      pageHead('期末模拟', '按期末题型，完整模考一次', '按各科期末考试的题型、题量（及分值）组一套模拟卷；交卷后自动判客观题，主观题对照参考答案复习。') +
       '<div class="mock-guide">' +
-      '<div>' + icon('layers') + '<span><strong>按纲组卷</strong><small>题型、题量、分值对照期末</small></span></div>' +
+      '<div>' + icon('layers') + '<span><strong>按纲组卷</strong><small>题型、题量对照期末，有分值则计分</small></span></div>' +
       '<div>' + icon('eye') + '<span><strong>交卷前不显示答案</strong><small>像考试一样一次做完再对答案</small></span></div>' +
       '<div>' + icon('book') + '<span><strong>主观题给参考答案</strong><small>不自动估分，重点对照要点复习</small></span></div>' +
       '</div>' +
@@ -746,6 +747,9 @@
     const q = item.q;
     const st = quiz.states[i];
     const n = quiz.items.length;
+    const scored = quiz.scored !== false;
+    const objectiveTotal = quiz.items.filter(x => !x.subjective).length;
+    const subjectiveTotal = n - objectiveTotal;
     let answered = 0;
     quiz.states.forEach((s, j) => { if (Quiz.isAnswered(quiz.items[j].q, s.draft)) answered++; });
 
@@ -759,16 +763,18 @@
         if (ans) cls += ' done';
         btns += '<button type="button" class="' + cls + '" data-action="jump-question" data-i="' + j + '" aria-label="第 ' + (j + 1) + ' 题">' + (j + 1) + '</button>';
       }
-      return '<div class="mock-sheet-sec"><div class="mock-sheet-head"><span>' + esc(sec.label) + '</span><em>' + (sec.start + 1) + '–' + sec.end + ' 题 · ' + sec.score + ' 分</em></div>' +
+      return '<div class="mock-sheet-sec"><div class="mock-sheet-head"><span>' + esc(sec.label) + '</span><em>' + (sec.start + 1) + '–' + sec.end + ' 题' + (scored ? ' · ' + sec.score + ' 分' : '') + '</em></div>' +
         '<div class="sheet-grid">' + btns + '</div></div>';
     }).join('');
 
     const sec = quiz.sections[item.sectionIndex];
-    const answerNote = item.subjective ? '主观题 · 不计自动分' : '本题 ' + item.per + ' 分';
+    const answerNote = item.subjective
+      ? (scored ? '主观题 · 不计自动分' : '主观题 · 对照参考答案')
+      : (scored ? '本题 ' + item.per + ' 分' : '客观题 · 自动判对错');
     return '<div class="quiz page exam mock-exam">' +
       '<div class="quiz-top">' +
       '<button class="btn ghost sm" data-action="exit-quiz">' + icon('arrowLeft') + '退出</button>' +
-      '<div class="quiz-title"><span class="q-kind mock">期末模拟</span><strong>' + esc(quiz.title) + '</strong><span class="q-sub">· 满分 ' + quiz.totalScore + ' 分</span></div>' +
+      '<div class="quiz-title"><span class="q-kind mock">期末模拟</span><strong>' + esc(quiz.title) + '</strong><span class="q-sub">· ' + (scored ? '满分 ' + quiz.totalScore + ' 分' : '不设分值') + '</span></div>' +
       '<div class="quiz-status"><span class="qs">已答 ' + answered + '/' + n + '</span>' +
       '<span class="timer" id="quiz-timer">用时 ' + U.fmtClock(elapsed(quiz)) + '</span>' +
       '<button class="btn primary sm" data-action="submit-mock">交卷</button></div>' +
@@ -779,28 +785,30 @@
       '<aside class="exam-sheet mock-sheet"><div class="sheet-title">答题卡</div>' + sheet +
       '<div class="sheet-legend"><span><i class="legend-dot done"></i>已答</span><span><i class="legend-dot"></i>未答</span><span><i class="legend-dot cur"></i>当前</span></div>' +
       '<button class="btn primary block" data-action="submit-mock">交卷并查看成绩</button>' +
-      '<p class="sheet-note">客观题满分 ' + quiz.objectiveFull + ' 分自动判分；主观题满分 ' + quiz.subjectiveFull + ' 分对照参考答案。</p></aside>' +
+      '<p class="sheet-note">' + (scored
+        ? '客观题满分 ' + quiz.objectiveFull + ' 分自动判分；主观题满分 ' + quiz.subjectiveFull + ' 分对照参考答案。'
+        : '客观题 ' + objectiveTotal + ' 题自动判对错；主观题 ' + subjectiveTotal + ' 题对照参考答案，不计分。') + '</p></aside>' +
       '<article class="q-card">' +
       '<div class="q-meta"><span class="q-no">第 ' + (i + 1) + ' / ' + n + ' 题</span>' + typeBadge(q) +
       '<span class="badge score' + (item.subjective ? ' subj' : '') + '">' + esc(answerNote) + '</span>' +
       '<span class="q-subject"><span class="dot" style="background:' + item.subject.color + '"></span>' + esc(item.subject.name) + '</span>' +
       '<span class="q-meta-right">' + starBtn(q) + '</span></div>' +
-      '<div class="mock-sec-tag">' + icon('layers') + '<span>' + esc(item.sectionLabel) + '</span><em>共 ' + sec.count + ' 题 · ' + sec.score + ' 分</em></div>' +
+      '<div class="mock-sec-tag">' + icon('layers') + '<span>' + esc(item.sectionLabel) + '</span><em>共 ' + sec.count + ' 题' + (scored ? ' · ' + sec.score + ' 分' : '') + '</em></div>' +
       '<div class="q-stem">' + rich(q.stem) + '</div>' +
       answerAreaHTML(q, st, st.draft, false, item.subjective ? '写下你的答案，交卷后对照参考答案…' : '输入答案…') +
       '<div class="q-actions between"><div>' + (i > 0 ? '<button class="btn" data-action="prev-question">' + icon('arrowLeft') + '上一题</button>' : '') + '</div>' +
       '<div>' + (i < n - 1 ? '<button class="btn" data-action="next-question">下一题 ' + icon('arrowRight') + '</button>' : '<button class="btn primary" data-action="submit-mock">交卷并查看成绩</button>') + '</div></div>' +
       '</article>' +
       '</div>' +
-      '<div class="quiz-hint">交卷前不显示答案。快捷键：A/B/C/D 选择，←/→ 切题；简答题和材料分析题请直接输入。</div>' +
+      '<div class="quiz-hint">交卷前不显示答案。快捷键：A/B/C/D 选择，←/→ 切题；' + (scored ? '简答题和材料分析题' : '填空题和大题') + '请直接输入。</div>' +
       '</div>';
   }
 
-  function mockSubjectiveReview(x) {
+  function mockSubjectiveReview(x, unscored) {
     const q = x.q;
     return '<article class="review-item mock-subj">' +
       '<div class="ri-head"><span class="ri-no">' + x.no + '.</span>' + typeBadge(q) + chapterBadge(q) +
-      '<span class="ri-result mock-subj-tag">主观题 · 不计自动分</span></div>' +
+      '<span class="ri-result mock-subj-tag">' + (unscored ? '主观题 · 不计分' : '主观题 · 不计自动分') + '</span></div>' +
       '<div class="ri-stem">' + rich(q.stem) + '</div>' +
       '<div class="ans-summary">' +
       '<div class="ans-line"><span class="ans-label">你的答案</span><span class="ans-val">' + (x.skipped ? '未作答' : rich(Quiz.givenText(q, x.given))) + '</span></div>' +
@@ -811,9 +819,19 @@
   }
 
   function mockResultView(r) {
-    const msg = r.scoreRate >= 90 ? '客观题很稳，主观题再把要点写完整。' : r.scoreRate >= 75 ? '客观题不错，主观题把参考答案的要点过一遍。' : r.scoreRate >= 60 ? '客观题基础还在，先把失分题对照解析弄懂。' : '别急，先把这套卷的客观错题和主观题参考答案吃透。';
-    const color = r.scoreRate >= 75 ? 'var(--primary)' : r.scoreRate >= 60 ? 'var(--amber)' : 'var(--danger)';
+    const scored = r.scored !== false;
+    const gauge = scored ? r.scoreRate : r.accuracy;
+    const msg = scored
+      ? (r.scoreRate >= 90 ? '客观题很稳，主观题再把要点写完整。' : r.scoreRate >= 75 ? '客观题不错，主观题把参考答案的要点过一遍。' : r.scoreRate >= 60 ? '客观题基础还在，先把失分题对照解析弄懂。' : '别急，先把这套卷的客观错题和主观题参考答案吃透。')
+      : (r.accuracy >= 90 ? '客观题很稳，大题再对照参考答案把要点补齐。' : r.accuracy >= 75 ? '客观题不错，把错题和大题参考答案的要点过一遍。' : r.accuracy >= 60 ? '客观题基础还在，先把答错的题对照解析弄懂。' : '别急，先把这套卷的客观错题和大题参考答案吃透。');
+    const color = gauge >= 75 ? 'var(--primary)' : gauge >= 60 ? 'var(--amber)' : 'var(--danger)';
     const scoreRows = r.sections.map(sec => {
+      if (!scored) {
+        const state = sec.subjective ? '主观题 · 不计分' : '答对 ' + sec.correct + ' / ' + sec.count + ' 题';
+        const formula = sec.count + ' 题' + (sec.subjective ? ' · 对照参考答案' : ' · 答对 ' + sec.correct + ' / ' + sec.count + ' 题');
+        return '<div class="mock-score-row"><div class="ms-name"><strong>' + esc(sec.label) + '</strong><small>' + esc(formula) + '</small></div>' +
+          '<div class="ms-pts' + (sec.subjective ? ' subj' : ' unscored') + '">' + esc(state) + '</div></div>';
+      }
       const formula = (sec.per != null ? sec.count + ' 题 × ' + sec.per + ' 分' : sec.count + ' 题') + ' · 共 ' + sec.score + ' 分';
       const state = sec.subjective ? '主观题 · 不计自动分' : '得 ' + sec.got + ' / ' + sec.score + ' 分';
       return '<div class="mock-score-row"><div class="ms-name"><strong>' + esc(sec.label) + '</strong><small>' + esc(formula) + (sec.subjective ? '' : ' · 答对 ' + sec.correct + ' / ' + sec.count + ' 题') + '</small></div>' +
@@ -821,32 +839,46 @@
     }).join('');
     const reviews = r.sections.map(sec => {
       const seg = r.items.slice(sec.start, sec.end);
-      const list = seg.map(x => sec.subjective ? mockSubjectiveReview(x) : reviewItem(x.q, x.subject, x.given, x.correct, x.skipped, x.no)).join('');
-      const head = sec.subjective ? '主观题 · 参考答案' : '得 ' + sec.got + ' / ' + sec.score + ' 分';
+      const list = seg.map(x => sec.subjective ? mockSubjectiveReview(x, !scored) : reviewItem(x.q, x.subject, x.given, x.correct, x.skipped, x.no)).join('');
+      const head = sec.subjective ? '主观题 · 参考答案' : (scored ? '得 ' + sec.got + ' / ' + sec.score + ' 分' : '答对 ' + sec.correct + ' / ' + sec.count + ' 题');
       return '<section class="section mock-review-sec"><div class="section-head"><h2>' + esc(sec.label) + ' <span class="n">' + sec.count + ' 题</span></h2><span class="mock-subnote">' + esc(head) + '</span></div>' +
         '<div class="review-list">' + list + '</div></section>';
     }).join('');
+    const chips = scored
+      ? '<span class="rchip">' + esc(r.quiz.title) + '</span><span class="rchip">满分 ' + r.quiz.totalScore + ' 分</span><span class="rchip">用时 ' + U.fmtDuration(r.durationSec) + '</span>'
+      : '<span class="rchip">' + esc(r.quiz.title) + '</span><span class="rchip">共 ' + r.total + ' 题 · 不设分值</span><span class="rchip">用时 ' + U.fmtDuration(r.durationSec) + '</span>';
+    const side = scored
+      ? ring(r.scoreRate, '<strong>' + r.scoreRate + '%</strong><span>客观题得分率</span>', color) +
+        '<div class="result-nums"><div><strong>' + r.objectiveScore + '</strong><span>客观题得分 / ' + r.objectiveFull + '</span></div>' +
+        '<div><strong class="ok">' + r.objectiveCorrect + '</strong><span>客观题答对</span></div>' +
+        '<div><strong class="bad">' + r.objectiveWrong + '</strong><span>客观题失分题</span></div></div>'
+      : ring(r.accuracy, '<strong>' + r.accuracy + '%</strong><span>客观题正确率</span>', color) +
+        '<div class="result-nums"><div><strong class="ok">' + r.objectiveCorrect + '</strong><span>客观题答对</span></div>' +
+        '<div><strong class="bad">' + r.objectiveWrong + '</strong><span>客观题答错</span></div>' +
+        '<div><strong>' + r.subjectiveTotal + '</strong><span>主观题不计分</span></div></div>';
+    const objNames = r.sections.filter(s => !s.subjective).map(s => s.short).join('、');
+    const subjNames = r.sections.filter(s => s.subjective).map(s => s.short).join('、');
+    const note = scored
+      ? '本卷只自动判单选、多选、判断三种客观题，满分 ' + r.objectiveFull + ' 分；简答题和材料分析题共 ' + r.subjectiveFull + ' 分不计入自动得分，请对照参考答案复习。客观错题已自动记入错题本。'
+      : '本卷不设分值。' + objNames + '共 ' + r.objectiveTotal + ' 道客观题由系统自动判对错：多选全部选对才算对，填空按题库标准答案判定；答错的客观题已自动记入错题本。主观题（' + subjNames + '）共 ' + r.subjectiveTotal + ' 题，只对照参考答案、不计分、不记入错题。';
 
     return '<div class="page result mock-result">' +
       '<header class="result-hero mock-hero"><div class="result-main">' +
-      '<p class="eyebrow">期末模拟 · 成绩单</p>' +
+      '<p class="eyebrow">' + (scored ? '期末模拟 · 成绩单' : '期末模拟 · 答卷回顾') + '</p>' +
       '<h1>' + msg + '</h1>' +
-      '<div class="result-chips"><span class="rchip">' + esc(r.quiz.title) + '</span><span class="rchip">满分 ' + r.quiz.totalScore + ' 分</span><span class="rchip">用时 ' + U.fmtDuration(r.durationSec) + '</span></div>' +
+      '<div class="result-chips">' + chips + '</div>' +
       '<div class="result-actions">' +
       '<button class="btn primary" data-action="again-quiz">' + icon('refresh') + '再抽一套新卷</button>' +
       '<button class="btn" data-action="go-mock">' + icon('layers') + '返回期末模拟</button>' +
       '<button class="btn ghost" data-action="go-home">' + icon('home') + '返回首页</button>' +
       '</div></div>' +
-      '<div class="result-side">' + ring(r.scoreRate, '<strong>' + r.scoreRate + '%</strong><span>客观题得分率</span>', color) +
-      '<div class="result-nums"><div><strong>' + r.objectiveScore + '</strong><span>客观题得分 / ' + r.objectiveFull + '</span></div>' +
-      '<div><strong class="ok">' + r.objectiveCorrect + '</strong><span>客观题答对</span></div>' +
-      '<div><strong class="bad">' + r.objectiveWrong + '</strong><span>客观题失分题</span></div></div></div>' +
+      '<div class="result-side">' + side + '</div>' +
       '</header>' +
-      '<div class="mock-note">' + icon('alert') + '<span>本卷只自动判单选、多选、判断三种客观题，满分 ' + r.objectiveFull + ' 分；简答题和材料分析题共 ' + r.subjectiveFull + ' 分不计入自动得分，请对照参考答案复习。客观错题已自动记入错题本。</span></div>' +
-      '<section class="section"><div class="section-head"><h2>得分明细</h2><span class="mock-subnote">自动判分 ' + r.objectiveFull + ' 分 + 主观题 ' + r.subjectiveFull + ' 分</span></div>' +
+      '<div class="mock-note">' + icon('alert') + '<span>' + note + '</span></div>' +
+      '<section class="section"><div class="section-head"><h2>' + (scored ? '得分明细' : '答题明细') + '</h2><span class="mock-subnote">' + (scored ? '自动判分 ' + r.objectiveFull + ' 分 + 主观题 ' + r.subjectiveFull + ' 分' : '客观题自动判对错 · 本卷不设分值') + '</span></div>' +
       '<div class="mock-scorecard">' + scoreRows + '</div></section>' +
       reviews +
-      '<footer class="page-foot">期末模拟 · 只自动判客观题 · 主观题对照参考答案</footer>' +
+      '<footer class="page-foot">' + (scored ? '期末模拟 · 只自动判客观题 · 主观题对照参考答案' : '期末模拟 · 客观题自动判对错 · 主观题对照参考答案 · 本卷不设分值') + '</footer>' +
       '</div>';
   }
 
