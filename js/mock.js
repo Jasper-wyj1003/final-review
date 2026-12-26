@@ -32,6 +32,7 @@
       ready: true,
       subjectId: 's_c46279fd',
       subjectPrefix: '马克思主义基本原理',
+      scored: true,
       totalScore: 100,
       sections: [
         { key: 'single', label: '一、单项选择题', short: '单选', type: 'single', count: 20, per: 1, score: 20, subjective: false, rule: '每题 1 分，共 20 分' },
@@ -47,6 +48,31 @@
       ]
     },
     {
+      id: 'ai',
+      shortName: '人工智能',
+      name: '人工智能',
+      title: '人工智能期末模拟卷',
+      tag: '已有题库 · 可开考',
+      ready: true,
+      subjectId: 'ai',
+      subjectPrefix: '人工智能',
+      scored: false,
+      totalScore: null,
+      sections: [
+        { key: 'single', label: '一、单项选择题', short: '单选', type: 'single', count: 16, per: null, score: null, subjective: false, rule: '16 题' },
+        { key: 'multi', label: '二、多项选择题', short: '多选', type: 'multi', count: 10, per: null, score: null, subjective: false, rule: '10 题（暂定）' },
+        { key: 'judge', label: '三、判断题', short: '判断', type: 'judge', count: 14, per: null, score: null, subjective: false, rule: '14 题' },
+        { key: 'fill', label: '四、填空题', short: '填空', type: 'fill', count: 5, per: null, score: null, subjective: false, rule: '5 题' },
+        { key: 'big', label: '五、大题', short: '大题', type: 'short', count: 1, per: null, score: null, subjective: true, rule: '1 题（5-1 论述题）' }
+      ],
+      notes: [
+        '单选 16、判断 14、填空 5、大题 1 按你提供的题量；多选暂定 10 道。',
+        '全卷 46 题，只按题量组卷，不设分值，也不计时。',
+        '客观题 45 题（单选、多选、判断、填空）由系统自动判对错：多选全部选对才算对，填空按题库标准答案判定；答错的客观题自动进入错题本。',
+        '大题固定使用题库里现有的 5-1 论述题（AI 与数学研究）；交卷后展示参考答案，不计分。'
+      ]
+    },
+    {
       id: 'accounting',
       shortName: '会计',
       name: '会计学',
@@ -54,6 +80,7 @@
       tag: '题库待补充',
       ready: false,
       subjectPrefix: '会计',
+      scored: true,
       totalScore: 100,
       pendingNote: '会计题库还没导入。已按你给的期末题型预留组卷结构，题库到位后即可开考。',
       sections: [
@@ -123,6 +150,7 @@
     const st = status(id);
     if (!st.ready) return { ok: false, error: st.error };
     const bp = st.bp;
+    const scored = bp.scored !== false;
     const used = new Set();
     const picked = [];
     const sections = [];
@@ -150,18 +178,21 @@
     });
 
     if (picked.length !== countOf(bp)) return { ok: false, error: '组卷失败：题量不完整，请检查题库' };
-    const objectiveFull = sections.filter(s => !s.subjective).reduce((n, s) => n + s.score, 0);
-    const subjectiveFull = sections.filter(s => s.subjective).reduce((n, s) => n + s.score, 0);
+    const objectiveFull = scored ? sections.filter(s => !s.subjective).reduce((n, s) => n + s.score, 0) : null;
+    const subjectiveFull = scored ? sections.filter(s => s.subjective).reduce((n, s) => n + s.score, 0) : null;
     return {
       ok: true, blueprint: bp, blueprintId: bp.id,
       subjectId: st.subject.id, subjectName: st.subject.name,
       title: bp.title, items: picked, sections,
-      total: picked.length, totalScore: bp.totalScore,
+      total: picked.length, scored,
+      totalScore: scored ? bp.totalScore : null,
       objectiveFull, subjectiveFull
     };
   }
 
   function buildResult(quiz, durationSec) {
+    const bp = getBlueprint(quiz.blueprintId);
+    const scored = bp ? bp.scored !== false : quiz.scored !== false;
     const items = quiz.items.map((item, i) => {
       const st = quiz.states[i];
       const sec = quiz.sections[item.sectionIndex];
@@ -178,7 +209,7 @@
       const seg = items.slice(sec.start, sec.end);
       const correct = sec.subjective ? 0 : seg.filter(x => x.correct === true).length;
       const answered = seg.filter(x => Quiz.isAnswered(x.q, x.given)).length;
-      const got = sec.subjective ? null : correct * (sec.per || 0);
+      const got = sec.subjective || !scored ? null : correct * (sec.per || 0);
       return Object.assign({}, sec, { correct, answered, got });
     });
 
@@ -187,19 +218,19 @@
     const objectiveTotal = obj.reduce((n, s) => n + s.count, 0);
     const subjectiveTotal = subj.reduce((n, s) => n + s.count, 0);
     const objectiveCorrect = obj.reduce((n, s) => n + s.correct, 0);
-    const objectiveFull = obj.reduce((n, s) => n + s.score, 0);
-    const subjectiveFull = subj.reduce((n, s) => n + s.score, 0);
-    const objectiveScore = obj.reduce((n, s) => n + (s.got || 0), 0);
+    const objectiveFull = scored ? obj.reduce((n, s) => n + s.score, 0) : null;
+    const subjectiveFull = scored ? subj.reduce((n, s) => n + s.score, 0) : null;
+    const objectiveScore = scored ? obj.reduce((n, s) => n + (s.got || 0), 0) : null;
 
     return {
-      kind: 'mock', quiz, blueprintId: quiz.blueprintId,
+      kind: 'mock', scored, quiz, blueprintId: quiz.blueprintId,
       durationSec: Math.max(0, Math.round(durationSec || 0)),
       items, sections,
       total: items.length,
       objectiveTotal, subjectiveTotal,
       objectiveCorrect, objectiveWrong: objectiveTotal - objectiveCorrect,
       objectiveScore, objectiveFull, subjectiveFull,
-      scoreRate: U.pct(objectiveScore, objectiveFull),
+      scoreRate: scored ? U.pct(objectiveScore, objectiveFull) : null,
       accuracy: U.pct(objectiveCorrect, objectiveTotal),
       unanswered: items.filter(x => x.given == null).length
     };
