@@ -201,6 +201,7 @@
       kind: 'mock',
       mode: 'mock',
       blueprintId: built.blueprintId,
+      scored: built.scored,
       title: built.title,
       subjectName: built.subjectName,
       subjectId: built.subjectId,
@@ -499,9 +500,12 @@
     if (!quiz || quiz.kind !== 'mock' || quiz.submitted) return;
     let unanswered = 0;
     quiz.states.forEach((s, i) => { if (!Quiz.isAnswered(quiz.items[i].q, s.draft)) unanswered++; });
+    const scored = quiz.scored !== false;
     const msg = unanswered > 0
-      ? '还有 ' + unanswered + ' 题未作答（未作答的客观题按 0 分计，主观题不计自动分）。确定交卷吗？'
-      : '确定交卷吗？交卷后客观题自动判分，主观题对照参考答案。';
+      ? (scored
+        ? '还有 ' + unanswered + ' 题未作答（未作答的客观题按 0 分计，主观题不计自动分）。确定交卷吗？'
+        : '还有 ' + unanswered + ' 题未作答（未作答的客观题按答错计，主观题只对照参考答案）。确定交卷吗？')
+      : (scored ? '确定交卷吗？交卷后客观题自动判分，主观题对照参考答案。' : '确定交卷吗？交卷后客观题自动判对错，主观题只对照参考答案。');
     if (!confirm(msg)) return;
     finalizeMock();
   }
