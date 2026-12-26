@@ -6,7 +6,7 @@
   const Quiz = App.Quiz;
   const Views = App.Views;
 
-  const PAGES = ['home', 'setup', 'banks', 'wrong', 'settings'];
+  const PAGES = ['home', 'mock', 'setup', 'banks', 'wrong', 'settings'];
 
   function defaultSetup() {
     return { kind: 'practice', mode: 'random', subjectId: '', chapter: '', count: 20, minutes: '', order: 'random' };
@@ -179,6 +179,53 @@
     return true;
   }
 
+  function startMock(blueprintId) {
+    const built = App.Mock.buildPaper(blueprintId);
+    if (!built.ok) {
+      U.toast(built.error || '暂时无法生成这套模拟卷');
+      return false;
+    }
+    if (built.subjectId) Store.rememberSubject(built.subjectId);
+    const settings = Store.state.settings;
+    const items = built.items.map(it => {
+      if (settings.shuffleOptions && ['single', 'multi'].includes(it.q.type) && it.q.options.length > 1) {
+        return Object.assign({}, it, { q: Quiz.shuffleOptions(it.q) });
+      }
+      return it;
+    });
+    const startedAt = Date.now();
+    const quiz = {
+      items,
+      states: items.map(() => ({ status: 'idle', draft: null })),
+      idx: 0,
+      kind: 'mock',
+      mode: 'mock',
+      blueprintId: built.blueprintId,
+      title: built.title,
+      subjectName: built.subjectName,
+      subjectId: built.subjectId,
+      chapter: '',
+      order: null,
+      sections: built.sections,
+      totalScore: built.totalScore,
+      objectiveFull: built.objectiveFull,
+      subjectiveFull: built.subjectiveFull,
+      startedAt,
+      deadline: null,
+      minutes: null,
+      opts: { mock: true, blueprintId: built.blueprintId },
+      submitted: false,
+      from: state.page === 'result' || !PAGES.includes(state.page) ? 'mock' : state.page,
+      finishedAt: 0
+    };
+    state.quiz = quiz;
+    state.result = null;
+    state.page = 'quiz';
+    render();
+    scrollTop();
+    return true;
+  }
+
   function startFromSetup() {
     const s = state.setup;
     if (s.kind === 'exam') {
@@ -306,7 +353,7 @@
   function onNextQuestion() {
     const quiz = state.quiz;
     if (!quiz) return;
-    if (quiz.kind === 'exam') {
+    if (quiz.kind !== 'practice') {
       if (quiz.idx < quiz.items.length - 1) {
         quiz.idx++;
         render();
@@ -415,12 +462,58 @@
     finalizeExam(false);
   }
 
+  function finalizeMock() {
+    const quiz = state.quiz;
+    if (!quiz || quiz.kind !== 'mock' || quiz.submitted) return;
+    quiz.submitted = true;
+    quiz.items.forEach((item, i) => {
+      const st = quiz.states[i];
+      const q = item.q;
+      const answered = Quiz.isAnswered(q, st.draft);
+      st.given = answered ? (Array.isArray(st.draft) ? st.draft.slice() : st.draft) : null;
+      st.skipped = !answered;
+      if (item.subjective) {
+        st.correct = null;
+        st.status = 'submitted';
+      } else {
+        const correct = answered && Quiz.grade(q, st.draft) === true;
+        st.correct = correct;
+        st.status = 'done';
+        Store.recordOutcome(q.id, correct);
+      }
+    });
+    quiz.finishedAt = Date.now();
+    const r = App.Mock.buildResult(quiz, Math.round((quiz.finishedAt - quiz.startedAt) / 1000));
+    Store.recordSession({
+      kind: 'mock', mode: 'mock', title: quiz.title, subjectName: quiz.subjectName,
+      total: r.objectiveTotal, correct: r.objectiveCorrect, durationSec: r.durationSec
+    });
+    state.result = r;
+    state.page = 'result';
+    render();
+    scrollTop();
+  }
+
+  function onSubmitMock() {
+    const quiz = state.quiz;
+    if (!quiz || quiz.kind !== 'mock' || quiz.submitted) return;
+    let unanswered = 0;
+    quiz.states.forEach((s, i) => { if (!Quiz.isAnswered(quiz.items[i].q, s.draft)) unanswered++; });
+    const msg = unanswered > 0
+      ? '还有 ' + unanswered + ' 题未作答（未作答的客观题按 0 分计，主观题不计自动分）。确定交卷吗？'
+      : '确定交卷吗？交卷后客观题自动判分，主观题对照参考答案。';
+    if (!confirm(msg)) return;
+    finalizeMock();
+  }
+
   function onExitQuiz() {
     const quiz = state.quiz;
     if (!quiz) return;
-    const ok = quiz.kind === 'exam'
-      ? confirm('退出模拟考试？本次已作答的内容不会保存。')
-      : confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。');
+    const ok = quiz.kind === 'practice'
+      ? confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。')
+      : quiz.kind === 'mock'
+        ? confirm('退出期末模拟？本次已作答的内容不会保存。')
+        : confirm('退出模拟考试？本次已作答的内容不会保存。');
     if (!ok) return;
     const to = PAGES.includes(quiz.from) ? quiz.from : 'home';
     state.quiz = null;
@@ -442,6 +535,10 @@
   function onAgain() {
     const quiz = state.quiz;
     if (!quiz) return;
+    if (quiz.kind === 'mock') {
+      startMock(quiz.blueprintId);
+      return;
+    }
     startQuiz(Object.assign({}, quiz.opts));
   }
 
@@ -496,6 +593,9 @@
     switch (action) {
       case 'quick-start':
         openSetupFor('random');
+        break;
+      case 'start-mock':
+        startMock(el.dataset.id);
         break;
       case 'go-exam':
         openSetupFor('exam');
@@ -590,6 +690,9 @@
       case 'submit-exam':
         onSubmitExam();
         break;
+      case 'submit-mock':
+        onSubmitMock();
+        break;
       case 'retry-wrong':
         onRetryWrong();
         break;
@@ -600,6 +703,11 @@
         state.quiz = null;
         state.result = null;
         navigate('home');
+        break;
+      case 'go-mock':
+        state.quiz = null;
+        state.result = null;
+        navigate('mock');
         break;
       case 'toggle-fav': {
         const on = Store.toggleFavorite(id);
@@ -690,9 +798,11 @@
     if (!inQuiz && !inResult) return;
     if (inQuiz) {
       const quiz = state.quiz;
-      const ok = quiz.kind === 'exam'
-        ? confirm('离开模拟考试？本次已作答的内容不会保存。')
-        : confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。');
+      const ok = quiz.kind === 'practice'
+        ? confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。')
+        : quiz.kind === 'mock'
+          ? confirm('退出期末模拟？本次已作答的内容不会保存。')
+          : confirm('离开模拟考试？本次已作答的内容不会保存。');
       if (!ok) {
         e.preventDefault();
         e.stopPropagation();
@@ -724,13 +834,15 @@
     st.draft = el.value;
     const btn = document.querySelector('[data-action="submit-answer"]');
     if (btn) btn.disabled = !Quiz.isAnswered(quiz.items[quiz.idx].q, st.draft);
-    if (quiz.kind === 'exam') {
+    if (quiz.kind !== 'practice') {
       let answered = 0;
       quiz.states.forEach((s, j) => { if (Quiz.isAnswered(quiz.items[j].q, s.draft)) answered++; });
       const qs = document.querySelector('.quiz-status .qs');
       if (qs) qs.textContent = '已答 ' + answered + '/' + quiz.items.length;
       const bar = document.querySelector('.progress > div');
       if (bar) bar.style.width = U.pct(answered, quiz.items.length) + '%';
+      const mockCount = document.getElementById('mock-answered');
+      if (mockCount) mockCount.textContent = answered;
       document.querySelectorAll('.snum').forEach(sn => {
         const j = parseInt(sn.dataset.i, 10);
         const sj = quiz.states[j];
@@ -787,7 +899,7 @@
     };
     const key = e.key;
 
-    if (quiz.kind === 'exam') {
+    if (quiz.kind !== 'practice') {
       const idx = pick(key);
       if (idx >= 0 && idx < q.options.length) {
         e.preventDefault();
