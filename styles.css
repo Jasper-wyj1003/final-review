@@ -816,6 +816,118 @@ button, input, textarea { font-family: inherit; }
 .exam-sheet .btn.block { margin-top: 12px; }
 .sheet-note { margin: 10px 0 0; font-size: 11px; line-height: 1.6; color: #8d9792; }
 
+/* ---------- 期末模拟 ---------- */
+
+.mock-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.mock-guide > div {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.mock-guide > div > svg { width: 20px; height: 20px; flex: none; color: var(--primary); }
+.mock-guide span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mock-guide strong { font-size: 13px; }
+.mock-guide small { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+.mock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.mock-card {
+  display: flex; flex-direction: column;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--sc, var(--primary));
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.mock-card.pending { background: #fbfcfc; }
+.mock-card-head { display: flex; align-items: flex-start; gap: 12px; }
+.mock-ic {
+  width: 42px; height: 42px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.mock-ic svg { width: 22px; height: 22px; }
+.mock-card-title { flex: 1; min-width: 0; }
+.mock-card-title h2 { margin: 0; font-size: 16.5px; line-height: 1.4; }
+.mock-card-title p { margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
+.mock-pill {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eef2f0; color: #5d6b64;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.mock-pill.ok { background: var(--primary-soft); color: var(--primary-strong); }
+.mock-blueprint { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.mock-row { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-top: 1px solid var(--border); background: var(--surface); font-size: 12.5px; line-height: 1.5; }
+.mock-row:first-child { border-top: none; }
+.mock-row-name { flex: 1; min-width: 0; font-weight: 600; color: #33413b; }
+.mock-row-formula { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mock-row-score { flex: none; min-width: 44px; text-align: right; font-weight: 700; color: var(--primary-strong); white-space: nowrap; }
+.mock-card.pending .mock-row-score { color: var(--muted); }
+.mock-notes { margin: 14px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.75; color: #4b5852; }
+.mock-notes li { margin-bottom: 4px; }
+.mock-pending {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--amber-border);
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: #7a4b06;
+  font-size: 12px; line-height: 1.6;
+}
+.mock-card-foot { margin-top: auto; padding-top: 16px; }
+
+.badge.score { background: #f1f5f3; color: #52645c; border: 1px solid var(--border); }
+.badge.score.subj { background: #fff3e0; color: #8a5a00; border-color: var(--amber-border); }
+.q-kind.mock { background: #eaf0ff; color: #3b4f9e; }
+.mock-sheet { max-height: calc(100vh - 150px); overflow-y: auto; }
+.mock-sheet-sec { margin-bottom: 10px; }
+.mock-sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: #33413b; }
+.mock-sheet-head em { font-style: normal; font-weight: 500; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.mock-sec-tag {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin: 2px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: #3c4a43;
+  font-size: 12.5px; font-weight: 600; line-height: 1.5;
+}
+.mock-sec-tag svg { width: 15px; height: 15px; flex: none; color: var(--primary); }
+.mock-sec-tag em { margin-left: auto; font-style: normal; font-weight: 500; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.mock-note {
+  display: flex; align-items: flex-start; gap: 9px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--amber-border);
+  border-radius: 12px;
+  background: var(--amber-soft);
+  color: #6f4a08;
+  font-size: 12.5px; line-height: 1.7;
+}
+.mock-note svg { width: 17px; height: 17px; flex: none; margin-top: 2px; }
+.mock-subnote { font-size: 12px; color: var(--muted); }
+.mock-scorecard { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+.mock-score-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.mock-score-row:first-child { border-top: none; }
+.ms-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ms-name strong { font-size: 13px; }
+.ms-name small { font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+.ms-pts { flex: none; font-size: 12.5px; font-weight: 700; color: var(--primary-strong); white-space: nowrap; text-align: right; }
+.ms-pts.subj { color: #8a5a00; background: #fff3e0; border: 1px solid var(--amber-border); padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.mock-subj { border-left-color: #d9a441; }
+.mock-subj-tag { color: #8a5a00; }
+.mock-subj .ans-line { align-items: flex-start; }
+.mock-subj .ans-val { font-weight: 500; line-height: 1.8; }
+.mock-result .section-head { flex-wrap: wrap; row-gap: 4px; }
+
 /* ---------- 结果 ---------- */
 
 .result-hero {
@@ -978,4 +1090,12 @@ button, input, textarea { font-family: inherit; }
   .tabs { display: flex; }
   .tab { flex: 1; justify-content: center; }
   .toast { bottom: 76px; }
+
+  .mock-guide { grid-template-columns: 1fr; }
+  .mock-grid { grid-template-columns: 1fr; }
+  .mock-card { padding: 16px; }
+  .mock-sheet { max-height: none; overflow: visible; }
+  .mock-score-row { align-items: flex-start; }
+  .ms-pts { white-space: normal; text-align: right; }
+  .bottom-nav { padding-left: 4px; padding-right: 4px; }
 }
