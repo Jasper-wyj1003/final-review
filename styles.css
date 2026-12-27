@@ -1038,6 +1038,72 @@ button, input, textarea { font-family: inherit; }
 .bottom-nav a.active { color: var(--primary-strong); background: var(--primary-soft-2); }
 .bottom-nav a svg { width: 19px; height: 19px; }
 
+/* ---------- 练习进度存档 / 继续弹层 ---------- */
+
+.resume-panel { margin: 18px 0 20px; }
+.resume-panel .section-head { margin: 0 0 10px; }
+.resume-panel .section-head h2 { margin: 0; }
+.resume-panel .section-head .muted-note { margin: 0; font-size: 12.5px; }
+.resume-list { display: flex; flex-direction: column; gap: 8px; }
+.resume-item, .resume-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sc, var(--primary));
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--primary-soft-2), var(--surface) 72%);
+  box-shadow: var(--shadow);
+}
+.resume-card { margin-bottom: 16px; }
+.resume-ic {
+  flex: none;
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: 11px;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+.resume-ic svg { width: 19px; height: 19px; }
+.resume-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.resume-main strong { font-size: 14.5px; line-height: 1.45; }
+.resume-main small { color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.resume-actions { flex: none; display: flex; flex-wrap: wrap; gap: 7px; }
+.resume-actions .btn { gap: 5px; }
+.resume-actions .btn svg { width: 15px; height: 15px; }
+
+.modal-mask {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  background: rgba(14, 27, 22, .45);
+  backdrop-filter: blur(3px);
+}
+.modal-card {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 22px 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .22);
+}
+.modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.modal-head .eyebrow { margin: 0 0 2px; }
+.modal-head h2 { margin: 0; font-size: 19px; line-height: 1.35; }
+.modal-meta {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px; line-height: 1.65; color: #3b4641;
+}
+.modal-meta svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--primary); }
+.modal-desc { margin: 0 0 12px; font-size: 13.5px; line-height: 1.75; color: var(--muted); }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.modal-actions .btn { flex: 1; min-width: 118px; justify-content: center; }
+.modal-note { margin: 12px 0 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1000px) {
@@ -1100,4 +1166,13 @@ button, input, textarea { font-family: inherit; }
   .mock-score-row { align-items: flex-start; }
   .ms-pts { white-space: normal; text-align: right; }
   .bottom-nav { padding-left: 4px; padding-right: 4px; }
+
+  .resume-panel .section-head { flex-wrap: wrap; gap: 2px 10px; }
+  .resume-item, .resume-card { flex-wrap: wrap; align-items: flex-start; }
+  .resume-main { flex-basis: calc(100% - 52px); }
+  .resume-actions { width: 100%; padding-left: 50px; }
+  .resume-actions .btn { flex: 1; justify-content: center; }
+  .modal-card { padding: 18px 16px 14px; }
+  .modal-actions { flex-direction: column; }
+  .modal-actions .btn { flex: none; width: 100%; }
 }
