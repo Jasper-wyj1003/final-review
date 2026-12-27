@@ -48,6 +48,83 @@
       '<a href="#settings" class="link">查看说明</a></div>';
   }
 
+  /* ============ 练习进度存档 ============ */
+
+  function savedTimeLabel(ts) {
+    const n = Number(ts);
+    if (!n) return '';
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function draftInfo(draft, subject) {
+    const q = draft && draft.quiz;
+    if (!q || !Array.isArray(q.items) || !Array.isArray(q.states) || !q.items.length) return null;
+    const total = q.items.length;
+    const done = q.states.filter(s => s && s.status === 'done').length;
+    const pending = q.states.filter(s => s && s.status === 'pending').length;
+    const idx = Math.min(total, Math.max(1, (Number(q.idx) || 0) + 1));
+    const modeLabel = (Quiz.MODES[q.mode] && Quiz.MODES[q.mode].label) || '练习';
+    const subName = (subject && subject.name) || q.subjectName || '所选学科';
+    const color = (subject && subject.color) || '#1f6f5c';
+    const line = modeLabel + ' · 已完成 ' + done + '/' + total + ' 题 · 停在第 ' + idx + ' 题' + (pending ? '（待自评 ' + pending + ' 题）' : '');
+    return { total, done, pending, idx, modeLabel, subName, color, line, savedText: savedTimeLabel(draft.savedAt) };
+  }
+
+  function resumeSectionHTML() {
+    const drafts = App.Store.state.drafts || {};
+    const rows = [];
+    App.bank.subjects.forEach(sub => {
+      const info = draftInfo(drafts[sub.id], sub);
+      if (!info) return;
+      rows.push('<div class="resume-item" style="--sc:' + esc(info.color) + '">' +
+        '<span class="resume-ic">' + icon('rotate') + '</span>' +
+        '<div class="resume-main"><strong>' + esc(info.subName) + ' · 未完成的练习</strong><small>' + esc(info.line) + (info.savedText ? ' · 上次保存 ' + esc(info.savedText) : '') + '</small></div>' +
+        '<div class="resume-actions">' +
+        '<button class="btn primary sm" data-action="resume-practice" data-id="' + esc(sub.id) + '">' + icon('play') + '继续练习</button>' +
+        '<button class="btn ghost sm" data-action="discard-draft" data-id="' + esc(sub.id) + '">放弃</button>' +
+        '</div></div>');
+    });
+    if (!rows.length) return '';
+    return '<section class="resume-panel"><div class="section-head"><h2>继续上次练习</h2><span class="muted-note">每个学科保留 1 份未完成进度</span></div>' +
+      '<div class="resume-list">' + rows.join('') + '</div></section>';
+  }
+
+  function resumeCardHTML(subjectId, subject) {
+    const drafts = App.Store.state.drafts || {};
+    const info = draftInfo(drafts[subjectId], subject);
+    if (!info) return '';
+    return '<section class="resume-card" style="--sc:' + esc(info.color) + '">' +
+      '<span class="resume-ic">' + icon('rotate') + '</span>' +
+      '<div class="resume-main"><strong>' + esc(info.subName) + ' · 有未完成的练习</strong><small>' + esc(info.line) + (info.savedText ? ' · 上次保存 ' + esc(info.savedText) : '') + '</small></div>' +
+      '<div class="resume-actions">' +
+      '<button class="btn primary sm" data-action="resume-practice" data-id="' + esc(subjectId) + '">' + icon('play') + '继续上次练习</button>' +
+      '<button class="btn ghost sm" data-action="discard-draft" data-id="' + esc(subjectId) + '">放弃存档</button>' +
+      '</div></section>';
+  }
+
+  Views.resumePrompt = function (p) {
+    if (!p || !p.subjectId) return '';
+    const sub = App.bank.subjects.find(s => s.id === p.subjectId) || {};
+    const drafts = App.Store.state.drafts || {};
+    const info = draftInfo(drafts[p.subjectId], sub);
+    if (!info) return '';
+    const pendingLabel = p.pending && Quiz.MODES[p.pending.mode] ? Quiz.MODES[p.pending.mode].label : '';
+    return '<div class="modal-mask">' +
+      '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resume-modal-title">' +
+      '<div class="modal-head"><span class="resume-ic">' + icon('rotate') + '</span><div><p class="eyebrow">未完成的练习</p><h2 id="resume-modal-title">' + esc(info.subName) + '</h2></div></div>' +
+      '<div class="modal-meta">' + icon('book') + '<span>' + esc(info.line) + (info.savedText ? ' · 上次保存 ' + esc(info.savedText) : '') + '</span></div>' +
+      '<p class="modal-desc">这个学科有一份自动保存的练习进度' + (pendingLabel ? '，而你现在想开始「' + esc(pendingLabel) + '」' : '') + '。要继续上次的进度，还是放弃它、按刚才的选择重新开始？</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn primary" data-action="resume-prompt-continue">' + icon('play') + '继续上次练习</button>' +
+      '<button class="btn" data-action="resume-prompt-restart">' + icon('rotate') + '重新开始</button>' +
+      '<button class="btn ghost" data-action="resume-prompt-cancel">取消</button>' +
+      '</div>' +
+      '<p class="modal-note">「继续上次练习」会保留原来的模式、题量和已答内容；「重新开始」会放弃这份旧进度，按刚才的选择开始新练习。</p>' +
+      '</div></div>';
+  };
+
   /* ============ 题目作答区 ============ */
 
   function optionsHTML(q, given, o) {
@@ -171,6 +248,7 @@
       '<p class="hero-side-cap">' + (seenSum ? '已作答 ' + seen + ' / ' + total + ' 题' : '还没有开始练习') + '</p></div>' +
       '</header>' +
       (bank.meta.isDemo ? demoBanner() : '') +
+      resumeSectionHTML() +
       '<section class="stat-grid">' +
       '<div class="stat"><span class="stat-label">题库总量</span><strong class="stat-value">' + total + '</strong><span class="stat-sub">' + bank.subjects.length + ' 个学科</span></div>' +
       '<div class="stat"><span class="stat-label">已作答</span><strong class="stat-value">' + seen + '</strong><span class="stat-sub">累计 ' + seenSum + ' 次</span></div>' +
@@ -231,7 +309,8 @@
       ? Quiz.availableCount('chapter', { subjectId: s.subjectId, chapter: s.chapter })
       : countFor(mode);
     const reqCount = s.count === 'all' ? poolSize : Math.min(Number(s.count) || 0, poolSize);
-    const subjectName = (bank.subjects.find(x => x.id === s.subjectId) || {}).name || '所选学科';
+    const currentSubject = bank.subjects.find(x => x.id === s.subjectId);
+    const subjectName = (currentSubject || {}).name || '所选学科';
     const shortInRange = Quiz.buildPool(Object.assign({ subjectId: s.subjectId }, chapterFilter)).filter(x => x.q.type === 'short').length;
 
     const subjectChips = bank.subjects.map(sub => {
@@ -314,6 +393,7 @@
 
     return '<div class="page setup">' +
       pageHead('组卷', '选择今天要练什么', '挑学科、挑模式、定题量。') +
+      resumeCardHTML(s.subjectId, currentSubject) +
       '<section class="setup-block"><h2 class="block-title">' + icon('settings') + '模式</h2>' +
       kindToggle +
       '<div class="field"><span class="field-label">学科</span><div class="chips">' + subjectChips + '</div></div>' +
@@ -515,19 +595,20 @@
       toggleRow('autoMaster', '错题自动掌握', '错题连续答对 2 次后自动归入「已掌握」。关闭后需要手动标记。') +
       '</section>' +
       '<section class="card"><h2 class="card-title">' + icon('download') + '数据备份</h2>' +
-      '<p class="card-desc">进度只保存在这台设备的浏览器里。换手机/电脑、清理浏览器缓存前，建议先导出备份。</p>' +
+      '<p class="card-desc">答题记录和未完成的练习存档只保存在这台设备的浏览器里。换手机/电脑、清理浏览器缓存前，建议先导出备份。</p>' +
       '<div class="btn-row">' +
       '<button class="btn primary" data-action="export-data">' + icon('download') + '导出进度与错题</button>' +
       '<button class="btn" data-action="import-data">' + icon('upload') + '导入备份</button>' +
       '<button class="btn danger-ghost" data-action="clear-data">' + icon('trash') + '清空学习记录</button>' +
       '</div>' +
-      '<p class="muted-note">备份文件为 JSON，包含错题本、收藏、答题统计和设置。导入会覆盖当前进度。</p>' +
+      '<p class="muted-note">备份文件为 JSON，包含错题本、收藏、答题统计、设置和未完成的练习存档。导入会覆盖当前进度。</p>' +
       '</section>' +
       '<section class="card"><h2 class="card-title">' + icon('lightbulb') + '使用说明</h2>' +
       '<ol class="howto">' +
       '<li><strong>组卷</strong>：一次只练一个学科；选学科和模式（随机 / 全部 / 按章节 / 智能 / 错题 / 高频 / 收藏），或直接开始模拟考试。</li>' +
       '<li><strong>按章节</strong>：选一个章节按顺序练；「全部题目」也会按章节顺序排列，并在题头显示当前章节和本章进度。</li>' +
       '<li><strong>练习</strong>：提交后立刻显示答案与解析；不会的题可以点「不会，看答案」，会记为错题。</li>' +
+      '<li><strong>练习进度</strong>：日常练习会自动保存在本机浏览器，每个学科保留 1 份未完成的进度。中途退出或去看错题本不会丢；首页、组卷页可继续上次练习。已提交的题目恢复后不能重答，未提交的草稿会保留；模拟考试与期末模拟不存中途进度。</li>' +
       '<li><strong>错题本</strong>：错题自动收集并累计错误次数，可按错误次数排序重练。</li>' +
       '<li><strong>模拟考试</strong>：可选计时，作答时不显示答案，交卷后统一判分与回顾。</li>' +
       '<li><strong>期末模拟</strong>：按各科期末题型与题量抽一套完整模拟卷。马原按题型分值自动判客观题并展示主观题参考答案；人工智能不设分值，自动判单选、多选、判断、填空的对错，大题只展示参考答案；会计学结构已预留，题库导入后可开考。</li>' +
@@ -645,7 +726,7 @@
       actionPractice(quiz, st, nextInfo) +
       '</article>' +
       '<div class="q-nav"><div class="dots">' + dotsHTML(quiz) + '</div>' +
-      '<div class="quiz-hint">快捷键：A/B/C/D 或 1/2/3/4 选择，Enter 提交 / 下一题</div></div>' +
+      '<div class="quiz-hint">快捷键：A/B/C/D 或 1/2/3/4 选择，Enter 提交 / 下一题 · 退出自动保存进度</div></div>' +
       '</div>';
   }
 
