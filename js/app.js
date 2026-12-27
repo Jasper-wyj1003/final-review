@@ -18,7 +18,8 @@
     wrongTab: 'active',
     wrongSubject: '',
     quiz: null,
-    result: null
+    result: null,
+    resumePrompt: null
   };
   App.state = state;
 
@@ -34,9 +35,12 @@
   }
 
   function render() {
+    if (state.page === 'quiz' && state.quiz && state.quiz.kind === 'practice' && !state.quiz.submitted) savePracticeDraft();
     const view = document.getElementById('view');
     if (!view) return;
-    view.innerHTML = Views.render(state.page);
+    const resumeHTML = state.resumePrompt ? Views.resumePrompt(state.resumePrompt) : '';
+    if (state.resumePrompt && !resumeHTML) state.resumePrompt = null;
+    view.innerHTML = Views.render(state.page) + resumeHTML;
     document.querySelectorAll('[data-nav]').forEach(a => {
       a.classList.toggle('active', a.dataset.nav === state.page);
     });
@@ -48,6 +52,7 @@
 
   function navigate(page) {
     if (!PAGES.includes(page)) page = 'home';
+    state.resumePrompt = null;
     if (pageFromHash() === page) {
       state.quiz = null;
       state.result = null;
@@ -60,9 +65,11 @@
   }
 
   function onHashChange() {
+    if (state.page === 'quiz' && state.quiz && state.quiz.kind === 'practice' && !state.quiz.submitted) savePracticeDraft();
     state.page = pageFromHash();
     state.quiz = null;
     state.result = null;
+    state.resumePrompt = null;
     render();
     scrollTop();
   }
@@ -125,7 +132,142 @@
     }
   }
 
+  /* ---------- 练习进度存档（每个学科一份） ---------- */
+
+  function hasDraftProgress(quiz) {
+    if (!quiz || !Array.isArray(quiz.states)) return false;
+    if ((quiz.idx || 0) > 0) return true;
+    return quiz.states.some(st => {
+      if (!st || st.status !== 'idle') return true;
+      const d = st.draft;
+      return Array.isArray(d) ? d.length > 0 : String(d == null ? '' : d).trim() !== '';
+    });
+  }
+
+  function makeDraft(quiz) {
+    const items = quiz.items.map(it => {
+      const base = App.bank.byId.get(it.q.id);
+      if (base && base.q === it.q) return { id: it.q.id };
+      return {
+        id: it.q.id,
+        q: {
+          options: (it.q.options || []).map(o => ({ key: o.key, text: o.text })),
+          answer: Array.isArray(it.q.answer) ? it.q.answer.slice() : it.q.answer
+        }
+      };
+    });
+    return {
+      v: 1,
+      subjectId: quiz.subjectId,
+      savedAt: Date.now(),
+      quiz: {
+        idx: quiz.idx, kind: 'practice', mode: quiz.mode, title: quiz.title,
+        subjectName: quiz.subjectName, chapter: quiz.chapter || '', order: quiz.order || null,
+        subjectId: quiz.subjectId, startedAt: quiz.startedAt, from: quiz.from || 'home',
+        opts: JSON.parse(JSON.stringify(quiz.opts || {})),
+        states: JSON.parse(JSON.stringify(quiz.states)),
+        items
+      }
+    };
+  }
+
+  function savePracticeDraft() {
+    const quiz = state.quiz;
+    if (!quiz || quiz.kind !== 'practice' || quiz.submitted) return false;
+    if (!validSubject(quiz.subjectId)) return false;
+    if (!hasDraftProgress(quiz)) {
+      if (Store.state.drafts && Object.prototype.hasOwnProperty.call(Store.state.drafts, quiz.subjectId)) Store.removeDraft(quiz.subjectId);
+      return false;
+    }
+    return Store.saveDraft(makeDraft(quiz));
+  }
+
+  function readDraftQuiz(draft) {
+    if (!draft || typeof draft !== 'object' || !draft.quiz || typeof draft.quiz !== 'object') return null;
+    const saved = draft.quiz;
+    if (!Array.isArray(saved.items) || !Array.isArray(saved.states)) return null;
+    if (!saved.items.length || saved.items.length !== saved.states.length) return null;
+    const sid = validSubject(draft.subjectId) ? draft.subjectId : '';
+    if (!sid) return null;
+    const items = [];
+    for (const it of saved.items) {
+      if (!it || !it.id) return null;
+      const base = App.bank.byId.get(it.id);
+      if (!base || base.subject.id !== sid) return null;
+      let q = base.q;
+      if (it.q && Array.isArray(it.q.options)) {
+        q = Object.assign({}, base.q, {
+          options: it.q.options.map(o => ({ key: o.key, text: o.text })),
+          answer: Array.isArray(it.q.answer) ? it.q.answer.slice() : it.q.answer
+        });
+      }
+      items.push({ q, subject: base.subject });
+    }
+    const modes = ['random', 'order', 'chapter', 'smart', 'wrong', 'highfreq', 'favorite', 'custom'];
+    if (!modes.includes(saved.mode || 'random')) return null;
+    const now = Date.now();
+    const savedAt = Number(draft.savedAt) || now;
+    const away = Math.max(0, now - savedAt);
+    const idx = Math.max(0, Math.min(items.length - 1, Number(saved.idx) || 0));
+    const states = saved.states.map(st => Object.assign({ status: 'idle', draft: null }, (st && typeof st === 'object') ? st : {}));
+    const opts = (saved.opts && typeof saved.opts === 'object') ? Object.assign({}, saved.opts) : {};
+    opts.subjectId = sid;
+    return {
+      items, states, idx, kind: 'practice', mode: saved.mode || 'random',
+      title: saved.title || '练习',
+      subjectName: saved.subjectName || ((App.bank.subjects.find(x => x.id === sid) || {}).name) || '所选学科',
+      chapter: saved.chapter || '', order: saved.order || null, subjectId: sid,
+      startedAt: (Number(saved.startedAt) || now) + away,
+      deadline: null, minutes: null, opts, submitted: false,
+      from: PAGES.includes(saved.from) ? saved.from : 'home', finishedAt: 0
+    };
+  }
+
+  function targetSubjectFor(o) {
+    if (!o || o.mode === 'exam') return '';
+    if (Array.isArray(o.qids) && o.qids.length) {
+      const ids = new Set(o.qids.map(id => { const it = App.bank.byId.get(id); return it ? it.subject.id : null; }).filter(Boolean));
+      return ids.size === 1 ? [...ids][0] : '';
+    }
+    if (validSubject(o.subjectId)) return o.subjectId;
+    if (o.subjectId && o.subjectId !== 'all') return '';
+    return preferredSubject();
+  }
+
+  function resumeDraft(subjectId) {
+    if (!subjectId) return false;
+    const draft = Store.state.drafts && Store.state.drafts[subjectId];
+    if (!draft) return false;
+    const quiz = readDraftQuiz(draft);
+    if (!quiz) {
+      Store.removeDraft(subjectId);
+      state.resumePrompt = null;
+      render();
+      U.toast('题库或存档已变化，这份未完成练习无法恢复');
+      return false;
+    }
+    state.resumePrompt = null;
+    state.quiz = quiz;
+    state.result = null;
+    state.page = 'quiz';
+    render();
+    scrollTop();
+    U.toast('已继续上次练习');
+    return true;
+  }
+
   function startQuiz(opts) {
+    const o = Object.assign({}, opts || {});
+    const sid = targetSubjectFor(o);
+    if (sid && Store.state.drafts && Store.state.drafts[sid]) {
+      state.resumePrompt = { subjectId: sid, pending: o };
+      render();
+      return false;
+    }
+    return startQuizNow(o);
+  }
+
+  function startQuizNow(opts) {
     const o = Object.assign({}, opts || {});
     if (!o.qids) {
       if (!o.subjectId || o.subjectId === 'all' || !validSubject(o.subjectId)) o.subjectId = preferredSubject();
@@ -147,10 +289,13 @@
     const kind = o.mode === 'exam' ? 'exam' : 'practice';
     const minutes = o.mode === 'exam' && o.minutes ? Number(o.minutes) : null;
     const startedAt = Date.now();
+    let subjectId = session.meta.subjectId;
     let subjectName = session.meta.subjectName;
     if (o.qids && o.qids.length) {
       const names = [...new Set(items.map(it => it.subject.name))];
       subjectName = names.length === 1 ? names[0] : '多学科';
+      const sids = [...new Set(items.map(it => it.subject.id))];
+      subjectId = sids.length === 1 ? sids[0] : session.meta.subjectId;
     }
     const quiz = {
       items,
@@ -162,7 +307,7 @@
       subjectName,
       chapter: session.meta.chapter || '',
       order: session.meta.order || null,
-      subjectId: session.meta.subjectId,
+      subjectId,
       startedAt,
       deadline: minutes ? startedAt + minutes * 60000 : null,
       minutes,
@@ -171,8 +316,10 @@
       from,
       finishedAt: 0
     };
+    if (kind === 'practice' && validSubject(subjectId)) Store.removeDraft(subjectId);
     state.quiz = quiz;
     state.result = null;
+    state.resumePrompt = null;
     state.page = 'quiz';
     render();
     scrollTop();
@@ -417,6 +564,7 @@
       return;
     }
     quiz.finishedAt = Date.now();
+    if (validSubject(quiz.subjectId)) Store.removeDraft(quiz.subjectId);
     const r = buildResult(quiz, Math.round((quiz.finishedAt - quiz.startedAt) / 1000));
     Store.recordSession({ kind: 'practice', mode: quiz.mode, title: quiz.title, subjectName: quiz.subjectName, total: r.total, correct: r.correct, durationSec: r.durationSec });
     state.result = r;
@@ -513,16 +661,39 @@
   function onExitQuiz() {
     const quiz = state.quiz;
     if (!quiz) return;
-    const ok = quiz.kind === 'practice'
-      ? confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。')
-      : quiz.kind === 'mock'
-        ? confirm('退出期末模拟？本次已作答的内容不会保存。')
-        : confirm('退出模拟考试？本次已作答的内容不会保存。');
+    if (quiz.kind === 'practice') {
+      const had = hasDraftProgress(quiz);
+      const ok = had ? savePracticeDraft() : false;
+      const to = PAGES.includes(quiz.from) ? quiz.from : 'home';
+      state.quiz = null;
+      state.result = null;
+      state.resumePrompt = null;
+      navigate(to);
+      if (!had) U.toast('已退出练习');
+      else U.toast(ok ? '已自动保存练习进度，可随时回来继续' : '练习进度保存失败，请检查浏览器存储设置');
+      return;
+    }
+    const ok = quiz.kind === 'mock'
+      ? confirm('退出期末模拟？本次已作答的内容不会保存。')
+      : confirm('退出模拟考试？本次已作答的内容不会保存。');
     if (!ok) return;
     const to = PAGES.includes(quiz.from) ? quiz.from : 'home';
     state.quiz = null;
     state.result = null;
+    state.resumePrompt = null;
     navigate(to);
+  }
+
+  function onDiscardDraft(subjectId) {
+    if (!subjectId) return;
+    const draft = Store.state.drafts && Store.state.drafts[subjectId];
+    if (!draft) return;
+    const sub = App.bank.subjects.find(s => s.id === subjectId);
+    if (!confirm('放弃「' + (sub ? sub.name : '该学科') + '」未完成的练习吗？放弃后无法恢复。')) return;
+    Store.removeDraft(subjectId);
+    state.resumePrompt = null;
+    render();
+    U.toast('已放弃未完成的练习');
   }
 
   function onRetryWrong() {
@@ -566,7 +737,7 @@
         U.toast('文件不是有效的 JSON');
         return;
       }
-      if (!confirm('导入备份会覆盖当前所有进度（错题本、收藏、统计、设置），确定继续？')) return;
+      if (!confirm('导入备份会覆盖当前所有进度（错题本、收藏、统计、设置、未完成的练习存档），确定继续？')) return;
       const res = Store.importData(obj);
       if (!res.ok) {
         U.toast(res.error || '导入失败');
@@ -574,6 +745,7 @@
       }
       state.quiz = null;
       state.result = null;
+      state.resumePrompt = null;
       render();
       U.toast('已导入备份');
     };
@@ -582,10 +754,11 @@
   }
 
   function onClearData() {
-    if (!confirm('确定清空全部学习记录吗？错题本、收藏、答题统计都会被删除，且无法恢复（题库不受影响）。建议先导出备份。')) return;
+    if (!confirm('确定清空全部学习记录吗？错题本、收藏、答题统计、未完成的练习存档都会被删除，且无法恢复（题库不受影响）。建议先导出备份。')) return;
     Store.clearLearning();
     state.quiz = null;
     state.result = null;
+    state.resumePrompt = null;
     render();
     U.toast('已清空学习记录');
   }
@@ -666,6 +839,28 @@
         break;
       case 'start-practice':
         startFromSetup();
+        break;
+      case 'resume-practice':
+        resumeDraft(id);
+        break;
+      case 'discard-draft':
+        onDiscardDraft(id);
+        break;
+      case 'resume-prompt-continue': {
+        const p = state.resumePrompt;
+        if (p) resumeDraft(p.subjectId);
+        break;
+      }
+      case 'resume-prompt-restart': {
+        const p = state.resumePrompt;
+        if (!p) break;
+        state.resumePrompt = null;
+        if (!startQuizNow(p.pending)) render();
+        break;
+      }
+      case 'resume-prompt-cancel':
+        state.resumePrompt = null;
+        render();
         break;
       case 'exit-quiz':
         onExitQuiz();
@@ -802,20 +997,23 @@
     if (!inQuiz && !inResult) return;
     if (inQuiz) {
       const quiz = state.quiz;
-      const ok = quiz.kind === 'practice'
-        ? confirm('退出本次练习？已作答的题目会记录，未完成的进度不会保存。')
-        : quiz.kind === 'mock'
+      if (quiz.kind === 'practice') {
+        savePracticeDraft();
+      } else {
+        const ok = quiz.kind === 'mock'
           ? confirm('退出期末模拟？本次已作答的内容不会保存。')
           : confirm('离开模拟考试？本次已作答的内容不会保存。');
-      if (!ok) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
+        if (!ok) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
       }
     }
     e.preventDefault();
     state.quiz = null;
     state.result = null;
+    state.resumePrompt = null;
     state.page = target;
     if (pageFromHash() !== target) {
       try {
@@ -838,6 +1036,7 @@
     st.draft = el.value;
     const btn = document.querySelector('[data-action="submit-answer"]');
     if (btn) btn.disabled = !Quiz.isAnswered(quiz.items[quiz.idx].q, st.draft);
+    if (quiz.kind === 'practice') savePracticeDraft();
     if (quiz.kind !== 'practice') {
       let answered = 0;
       quiz.states.forEach((s, j) => { if (Quiz.isAnswered(quiz.items[j].q, s.draft)) answered++; });
@@ -873,6 +1072,14 @@
   }
 
   function onKeydown(e) {
+    if (state.resumePrompt) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        state.resumePrompt = null;
+        render();
+      }
+      return;
+    }
     if (state.page !== 'quiz' || !state.quiz) return;
     if (e.isComposing || e.keyCode === 229) return;
     const quiz = state.quiz;
@@ -939,9 +1146,21 @@
 
   function onBeforeUnload(e) {
     if (state.page === 'quiz' && state.quiz && !state.quiz.submitted) {
+      if (state.quiz.kind === 'practice') {
+        savePracticeDraft();
+        return;
+      }
       e.preventDefault();
       e.returnValue = '';
     }
+  }
+
+  function onPageHide() {
+    if (state.page === 'quiz' && state.quiz && state.quiz.kind === 'practice' && !state.quiz.submitted) savePracticeDraft();
+  }
+
+  function onVisibilityChange() {
+    if (document.hidden) onPageHide();
   }
 
   /* ---------- 计时器 ---------- */
@@ -971,6 +1190,8 @@
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     Store.init();
     state.page = pageFromHash();
