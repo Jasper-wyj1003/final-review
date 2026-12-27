@@ -190,6 +190,7 @@
       favorites: {},
       sessions: [],
       lastSubjectId: '',
+      drafts: {},
       settings: { shuffleOptions: false, autoMaster: true }
     };
   }
@@ -230,6 +231,7 @@
     if (!s.favorites || typeof s.favorites !== 'object') s.favorites = {};
     if (!Array.isArray(s.sessions)) s.sessions = [];
     if (typeof s.lastSubjectId !== 'string') s.lastSubjectId = '';
+    if (!s.drafts || typeof s.drafts !== 'object' || Array.isArray(s.drafts)) s.drafts = {};
     return s;
   }
 
@@ -307,6 +309,7 @@
     state.wrong = {};
     state.favorites = {};
     state.sessions = [];
+    state.drafts = {};
     save();
   }
 
@@ -319,6 +322,20 @@
   function rememberSubject(id) {
     if (!id || !state || state.lastSubjectId === id) return;
     state.lastSubjectId = String(id);
+    save();
+  }
+
+  /* 每个学科只保留最近一份未完成的日常练习 */
+  function saveDraft(draft) {
+    if (!draft || typeof draft !== 'object' || !draft.subjectId) return false;
+    if (!state.drafts || typeof state.drafts !== 'object' || Array.isArray(state.drafts)) state.drafts = {};
+    state.drafts[String(draft.subjectId)] = draft;
+    return save();
+  }
+
+  function removeDraft(subjectId) {
+    if (!subjectId || !state.drafts || !Object.prototype.hasOwnProperty.call(state.drafts, subjectId)) return;
+    delete state.drafts[subjectId];
     save();
   }
 
@@ -343,6 +360,7 @@
     if (!state.favorites || typeof state.favorites !== 'object') state.favorites = {};
     if (!Array.isArray(state.sessions)) state.sessions = [];
     if (typeof state.lastSubjectId !== 'string') state.lastSubjectId = '';
+    if (!state.drafts || typeof state.drafts !== 'object' || Array.isArray(state.drafts)) state.drafts = {};
     save();
     return { ok: true };
   }
@@ -359,6 +377,8 @@
     clearLearning,
     toggleSetting,
     rememberSubject,
+    saveDraft,
+    removeDraft,
     exportData,
     importData,
     get memoryOnly() { return memoryOnly; }
